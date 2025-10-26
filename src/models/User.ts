@@ -1,5 +1,6 @@
 import mongoose, { Document, Schema } from 'mongoose';
 import bcrypt from 'bcryptjs';
+import crypto from 'crypto';
 
 export interface IUser extends Document {
   _id: mongoose.Types.ObjectId;
@@ -9,9 +10,12 @@ export interface IUser extends Document {
   genero: 'Masculino' | 'Feminino';
   telefone: string;
   dNasc: Date;
+  resetPasswordToken?: string;
+  resetPasswordExpire?: Date;
   createdAt: Date;
   updatedAt: Date;
   comparePassword(candidatePassword: string): Promise<boolean>;
+  getResetPasswordToken(): string;
 }
 
 const userSchema = new Schema<IUser>(
@@ -66,6 +70,8 @@ const userSchema = new Schema<IUser>(
         message: 'Usuário deve ter entre 18 e 150 anos',
       },
     },
+    resetPasswordToken: String,
+    resetPasswordExpire: Date,
   },
   {
     timestamps: true,
@@ -88,4 +94,20 @@ userSchema.methods.comparePassword = async function (
   return await bcrypt.compare(candidatePassword, this.password);
 };
 
+// Gerar e hashear token de reset de senha
+userSchema.methods.getResetPasswordToken = function (): string {
+  // Gerar token
+  const resetToken = crypto.randomBytes(20).toString('hex');
+
+  // Hashear token e salvar no banco
+  this.resetPasswordToken = crypto
+    .createHash('sha256')
+    .update(resetToken)
+    .digest('hex');
+
+  // Definir tempo de expiração (10 minutos)
+  this.resetPasswordExpire = Date.now() + 10 * 60 * 1000;
+
+  return resetToken;
+};
 export default mongoose.model<IUser>('User', userSchema);
